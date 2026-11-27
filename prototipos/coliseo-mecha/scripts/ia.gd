@@ -8,6 +8,7 @@ const B := 30.0
 var mecha  # mecha.gd
 var punteria := 1.0      # 1 = normal; más alto, falla más
 var reflejos := 0.35     # probabilidad de esquivar una bala que viene
+var arena := true        # en la arena del Coliseo evita el muro; fuera (catacumbas, mazmorra), no
 
 var lado := 1.0
 var dist_pref := 16.0
@@ -74,7 +75,7 @@ func pensar(d: float) -> void:
 	var m := tang * 0.85 + radial
 	# no pegarse al muro
 	var p: Vector3 = mecha.global_position
-	var e := pow(p.x / (A - 4.0), 2) + pow(p.z / (B - 4.0), 2)
+	var e := pow(p.x / (A - 4.0), 2) + pow(p.z / (B - 4.0), 2) if arena else 0.0
 	if e > 0.7:
 		m += -Vector3(p.x / A, 0, p.z / B).normalized() * (e - 0.7) * 4.0
 		if e > 0.9:

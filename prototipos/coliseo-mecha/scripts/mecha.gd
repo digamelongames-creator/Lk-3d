@@ -59,6 +59,7 @@ var propulsando := false
 var fx
 var golpes_espalda := 0  # para la prueba
 var carrera := false  # en la carrera nadie muere: los golpes empujan y aturden
+var equipo := 0  # en la mazmorra, 1: sin fuego amigo entre mechas
 var destello_escudo := 0.0
 
 # --- piezas ---

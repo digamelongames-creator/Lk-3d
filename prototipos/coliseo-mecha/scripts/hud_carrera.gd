@@ -206,20 +206,28 @@ func _process(d: float) -> void:
 	var con_jefe: bool = jefe != null and carrera.fase in ["jefe_entra", "jefe"]
 	jefe_barra.visible = con_jefe
 	jefe_txt.visible = con_jefe
-	vida_barra.visible = con_jefe and jugador in carrera.llegados
+	var con_vida: bool = carrera.has_method("texto_estado")
+	vida_barra.visible = (con_jefe and jugador in carrera.llegados) or con_vida
 	vida_txt.visible = vida_barra.visible
 	recorrido.visible = not con_jefe
+	if con_vida:
+		vida_barra.value = jugador.vida / jugador.vida_max
+		vida_txt.text = "TU VIDA · %d puntos%s" % [carrera.puntos(jugador), " · DESTRUIDO: reapareces en unos segundos" if jugador.muerto else ""]
 	if con_jefe:
 		jefe_barra.value = jefe.vida / jefe.vida_max
 		vida_barra.value = jugador.vida / jugador.vida_max
 		var mio := int(carrera.dano_de.get(jugador, 0.0))
-		vida_txt.text = "TU VIDA · daño al Coloso %d%s" % [mio, " · DESTRUIDO" if jugador.muerto else ""]
+		if not con_vida:
+			vida_txt.text = "TU VIDA · daño al Coloso %d%s" % [mio, " · DESTRUIDO" if jugador.muerto else ""]
 		resto = maxf(0.0, carrera.TIEMPO_JEFE - carrera.t_fase) if carrera.fase == "jefe" else carrera.TIEMPO_JEFE
 		reloj.text = "%d:%02d" % [int(resto) / 60, int(resto) % 60]
 	var n: int = carrera.puesto(jugador)
 	puesto.text = "%dº" % n
-	puesto.add_theme_color_override("font_color", Color(0.5, 1, 0.5) if n <= carrera.CLASIFICAN else Color(1, 0.5, 0.4))
-	clasif.text = "de %d · clasificados %d / %d" % [carrera.mechas.size(), carrera.llegados.size(), carrera.CLASIFICAN]
+	puesto.add_theme_color_override("font_color", Color(0.5, 1, 0.5) if n <= carrera.CLASIFICAN and not con_vida else Color(1, 0.9, 0.5))
+	if con_vida:
+		clasif.text = "de %d · %s" % [carrera.mechas.size(), carrera.texto_estado()]
+	else:
+		clasif.text = "de %d · clasificados %d / %d" % [carrera.mechas.size(), carrera.llegados.size(), carrera.CLASIFICAN]
 	recorrido.queue_redraw()
 	for l in ["i", "d"]:
 		var b: Dictionary = jugador.brazos[l]

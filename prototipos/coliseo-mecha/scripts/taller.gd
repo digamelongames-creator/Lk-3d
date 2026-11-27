@@ -11,8 +11,8 @@ const Piezas = preload("res://scripts/piezas.gd")
 const Modulos = preload("res://scripts/modulos.gd")
 const Hangar = preload("res://scripts/hangar.gd")
 
-const FILAS := ["piernas", "torso", "cabeza", "brazo_i", "brazo_d", "mochila", "acueducto", "catacumbas", "duelo"]
-const JUGAR := ["acueducto", "catacumbas", "duelo"]
+const FILAS := ["piernas", "torso", "cabeza", "brazo_i", "brazo_d", "mochila", "acueducto", "catacumbas", "mazmorra", "duelo"]
+const JUGAR := ["acueducto", "catacumbas", "mazmorra", "duelo"]
 
 ## Cámara de cada vista, en coordenadas del mecha (mira hacia -Z): [dónde, a qué mira].
 const VISTAS := {
@@ -25,6 +25,7 @@ const VISTAS := {
 	"mochila": [Vector3(-1.5, 5.6, 7.5), Vector3(0, 4.7, 1.2)],
 	"acueducto": [Vector3(7.0, 7.2, 12.0), Vector3(0, 3.4, 0)],
 	"catacumbas": [Vector3(7.0, 7.2, 12.0), Vector3(0, 3.4, 0)],
+	"mazmorra": [Vector3(7.0, 7.2, 12.0), Vector3(0, 3.4, 0)],
 	"duelo": [Vector3(7.0, 7.2, 12.0), Vector3(0, 3.4, 0)],
 }
 ## Puntos del mecha para elegir pieza con el ratón.
@@ -118,8 +119,8 @@ func preparar(p_datos: Dictionary, p_mecha, p_camara: Camera3D) -> void:
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.custom_minimum_size.y = 60 if FILAS[i] in ["acueducto", "catacumbas"] else 50
-		b.add_theme_font_size_override("font_size", 22 if FILAS[i] in ["acueducto", "catacumbas"] else 18)
+		b.custom_minimum_size.y = 60 if FILAS[i] in ["acueducto", "catacumbas", "mazmorra"] else 50
+		b.add_theme_font_size_override("font_size", 22 if FILAS[i] in ["acueducto", "catacumbas", "mazmorra"] else 18)
 		b.mouse_entered.connect(func(): if modo == "lista": _elegir_fila(i))
 		b.pressed.connect(func():
 			_elegir_fila(i)
@@ -361,6 +362,8 @@ func _refrescar() -> void:
 				b.text = "  ¡JUGAR! · El acueducto\n  10 mechas · pasan 6"
 			elif h == "catacumbas":
 				b.text = "  ¡JUGAR! · Las catacumbas\n  10 mechas · 5 contra el Coloso"
+			elif h == "mazmorra":
+				b.text = "  ¡JUGAR! · La mazmorra (blockout)\n  5 mechas juntos · 4 salas y el Coloso"
 			else:
 				b.text = "  Duelo en la arena\n  escalera de gladiadores"
 			b.disabled = not pr.is_empty()

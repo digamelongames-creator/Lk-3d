@@ -48,6 +48,10 @@ func _physics_process(d: float) -> void:
 	var r := get_world_3d().direct_space_state.intersect_ray(q)
 	if not r.is_empty():
 		var fx = get_parent()
+		# sin fuego amigo: la bala se para contra un compañero
+		if is_instance_valid(dueno) and "equipo" in dueno and "equipo" in r.collider and dueno.equipo != 0 and dueno.equipo == r.collider.equipo:
+			queue_free()
+			return
 		if r.collider.has_method("recibir_de"):
 			r.collider.recibir_de(dueno, dano, false, vel.normalized() * empujon, vel.normalized())
 			fx.chispas(r.position, r.normal, color, 18, 9.0)

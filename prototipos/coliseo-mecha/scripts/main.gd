@@ -6,7 +6,8 @@ extends Node3D
 ## «-- --prueba» enfrenta a dos IA contra toda la escalera a cámara rápida y se cierra.
 ## «Las catacumbas»: carrera bajo tierra; los 5 primeros se encierran con el Coloso de bronce.
 ## «-- --prueba-carrera» corre la carrera con 10 bots a cámara rápida y se cierra
-## («-- --prueba-carrera --catacumbas» para las catacumbas).
+## («-- --prueba-carrera --catacumbas» para las catacumbas, «--mazmorra» para la mazmorra).
+## «La mazmorra» (blockout): 5 mechas juntos contra grupos de enemigos, sala a sala, y el Coloso.
 
 const Mecha = preload("res://scripts/mecha.gd")
 const IA = preload("res://scripts/ia.gd")
@@ -19,6 +20,8 @@ const Taller = preload("res://scripts/taller.gd")
 const Piezas = preload("res://scripts/piezas.gd")
 const Carrera = preload("res://scripts/carrera.gd")
 const Catacumbas = preload("res://scripts/catacumbas.gd")
+const Mazmorra = preload("res://scripts/mazmorra.gd")
+const IAMazmorra = preload("res://scripts/ia_mazmorra.gd")
 const IACarrera = preload("res://scripts/ia_carrera.gd")
 const HudCarrera = preload("res://scripts/hud_carrera.gd")
 const Progreso = preload("res://scripts/progreso.gd")
@@ -63,6 +66,7 @@ var prueba_carrera := false
 var carrera  # la misión en curso
 var acueducto
 var catacumbas
+var mazmorra
 var hud_carrera
 var sol: DirectionalLight3D
 var entorno: Environment
@@ -91,6 +95,9 @@ func _ready() -> void:
 	catacumbas = Catacumbas.new()
 	add_child(catacumbas)
 	catacumbas.terminada.connect(_fin_carrera)
+	mazmorra = Mazmorra.new()
+	add_child(mazmorra)
+	mazmorra.terminada.connect(_fin_carrera)
 	carrera = acueducto
 
 	camara = Camera3D.new()
@@ -140,7 +147,8 @@ func _ready() -> void:
 	_preparar_rival()
 	if prueba_carrera:
 		hangar.visible = false
-		_empezar_carrera("catacumbas" if "--catacumbas" in OS.get_cmdline_user_args() else "acueducto")
+		var args := OS.get_cmdline_user_args()
+		_empezar_carrera("catacumbas" if "--catacumbas" in args else ("mazmorra" if "--mazmorra" in args else "acueducto"))
 	elif prueba:
 		datos.construccion = Modulos.desde_lista(Modulos.RIVALES[1].construccion)
 		datos.montaje = Modulos.RIVALES[1].montaje.duplicate()
@@ -251,7 +259,7 @@ func _ir_hangar() -> void:
 func _a_la_arena(modo := "duelo") -> void:
 	if not Piezas.problemas(datos.montaje, datos.construccion).is_empty():
 		return
-	if modo == "acueducto" or modo == "catacumbas":
+	if modo in ["acueducto", "catacumbas", "mazmorra"]:
 		_empezar_carrera(modo)
 		return
 	coliseo.abrir_puerta(false)
@@ -292,7 +300,7 @@ func _ambiente_mazmorra(on: bool) -> void:
 
 func _empezar_carrera(mapa := "acueducto") -> void:
 	_quitar_bots()
-	carrera = catacumbas if mapa == "catacumbas" else acueducto
+	carrera = {"catacumbas": catacumbas, "mazmorra": mazmorra}.get(mapa, acueducto)
 	hud_carrera.poner_mision(carrera)
 	_ambiente_mazmorra(mapa == "catacumbas")
 	jefe_avisado = false
@@ -312,17 +320,18 @@ func _empezar_carrera(mapa := "acueducto") -> void:
 	enemigo.global_position = Vector3(0, -50, 0)
 	var nombres := NOMBRES_BOTS.duplicate()
 	nombres.shuffle()
-	for k in 9:
+	var n_bots: int = carrera.get_script().get_script_constant_map().get("JUGADORES", 10) - 1
+	for k in n_bots:
 		var b = Mecha.new()
 		var c := Color.from_hsv(randf(), randf_range(0.4, 0.8), randf_range(0.35, 0.6))
 		b.preparar(nombres[k], c, Color.from_hsv(randf(), 0.8, 1.0), fx)
 		var mc := _montaje_al_azar()
 		b.equipar(mc[0], mc[1])
-		b.control = IACarrera.new(b, carrera)
+		b.control = IAMazmorra.new(b, carrera) if carrera == mazmorra else IACarrera.new(b, carrera)
 		add_child(b)
 		bots.append(b)
 	if prueba_carrera:
-		jugador.control = IACarrera.new(jugador, carrera)
+		jugador.control = IAMazmorra.new(jugador, carrera) if carrera == mazmorra else IACarrera.new(jugador, carrera)
 	else:
 		jugador.control = control_j
 		control_j.set_process(true)
@@ -334,7 +343,9 @@ func _empezar_carrera(mapa := "acueducto") -> void:
 	aviso_jugador = false
 	estado = "carrera_cuenta"
 	t_estado = 0.0
-	if carrera == catacumbas:
+	if carrera == mazmorra:
+		hud_carrera.decir("LA MAZMORRA", "5 mechas juntos · limpia cada sala para abrir la puerta")
+	elif carrera == catacumbas:
 		hud_carrera.decir("LAS CATACUMBAS", "Los %d primeros se encierran con el Coloso de bronce" % carrera.CLASIFICAN)
 	else:
 		hud_carrera.decir("EL ACUEDUCTO", "Pasan los %d primeros" % carrera.CLASIFICAN)
@@ -378,18 +389,23 @@ func _proceso_carrera() -> void:
 				jefe_avisado = true
 				# los de dentro pasan a luchar de verdad contra el Coloso
 				for b in carrera.llegados:
+					if carrera == mazmorra:
+						break  # allí los bots ya pelean con lo que tengan delante
 					if b != jugador or prueba_carrera:
 						var ia = IA.new(b)
+						ia.arena = false
 						ia.punteria = 1.1
 						ia.reflejos = 0.3
 						b.control = ia
-				if jugador in carrera.llegados:
+				if carrera == mazmorra:
+					hud_carrera.decir("¡EL COLOSO!", "Su núcleo de la espalda recibe el doble")
+				elif jugador in carrera.llegados:
 					hud_carrera.decir("¡SE CIERRA LA PUERTA!", "Destruye al Coloso: su núcleo de la espalda recibe el doble")
 				else:
 					hud_carrera.decir("TE HAS QUEDADO FUERA", "Los %d primeros luchan contra el Coloso" % carrera.CLASIFICAN)
 				animo = 1.0
 				aviso_jugador = true
-			if not aviso_jugador and jugador in carrera.llegados:
+			if not aviso_jugador and jugador in carrera.llegados and carrera != mazmorra:
 				aviso_jugador = true
 				var p: int = carrera.llegados.find(jugador) + 1
 				hud_carrera.decir("¡CLASIFICADO!", "Has llegado %dº" % p if carrera == acueducto else "Has llegado %dº · espera al resto en la sala" % p)
@@ -416,6 +432,12 @@ func _fin_carrera(orden: Array) -> void:
 				"%s/%s/%s" % [m.montaje.piernas, m.montaje.brazo_i, m.montaje.brazo_d]])
 		print("Carrera: %d llegados en %.1f s%s" % [carrera.llegados.size(), carrera.t,
 			(" · Coloso %s (vida %d de %d)" % ["DERROTADO" if carrera.derrotado else "gana", carrera.jefe.vida, carrera.jefe.vida_max]) if carrera.jefe else ""])
+		if carrera == mazmorra:
+			print("Sala alcanzada: %d · fase %s" % [carrera.sala + 1, carrera.fase])
+			for i in carrera.enemigos.size():
+				for e in carrera.enemigos[i]:
+					if is_instance_valid(e) and not e.muerto:
+						print("  queda en la sala %d: %s en %s (despierto %s)" % [i + 1, e.tipo, e.global_position - Vector3(0, 0, carrera.Z0), e.despierto])
 		print("PRUEBA: todo bien" if carrera.llegados.size() >= 1 else "PRUEBA: nadie llega a la meta")
 		get_tree().quit()
 
