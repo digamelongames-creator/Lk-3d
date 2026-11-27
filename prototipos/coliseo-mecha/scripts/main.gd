@@ -4,7 +4,9 @@ extends Node3D
 ## Escalera de 5 gladiadores; combate a 3 rondas (gana quien gane 2), 99 segundos por ronda.
 ## «Jugar partida»: misión 1, la carrera del acueducto, contra 9 bots (pasan 6); las mejoras se ganan jugando.
 ## «-- --prueba» enfrenta a dos IA contra toda la escalera a cámara rápida y se cierra.
-## «-- --prueba-carrera» corre la carrera con 10 bots a cámara rápida y se cierra.
+## «Las catacumbas»: carrera bajo tierra; los 5 primeros se encierran con el Coloso de bronce.
+## «-- --prueba-carrera» corre la carrera con 10 bots a cámara rápida y se cierra
+## («-- --prueba-carrera --catacumbas» para las catacumbas).
 
 const Mecha = preload("res://scripts/mecha.gd")
 const IA = preload("res://scripts/ia.gd")
@@ -16,6 +18,7 @@ const Modulos = preload("res://scripts/modulos.gd")
 const Taller = preload("res://scripts/taller.gd")
 const Piezas = preload("res://scripts/piezas.gd")
 const Carrera = preload("res://scripts/carrera.gd")
+const Catacumbas = preload("res://scripts/catacumbas.gd")
 const IACarrera = preload("res://scripts/ia_carrera.gd")
 const HudCarrera = preload("res://scripts/hud_carrera.gd")
 const Progreso = preload("res://scripts/progreso.gd")
@@ -57,8 +60,13 @@ var datos := {
 var ganado := 0
 var rotos := 0
 var prueba_carrera := false
-var carrera
+var carrera  # la misión en curso
+var acueducto
+var catacumbas
 var hud_carrera
+var sol: DirectionalLight3D
+var entorno: Environment
+var jefe_avisado := false
 var bots: Array = []
 var aviso_jugador := false
 
@@ -77,9 +85,13 @@ func _ready() -> void:
 	add_child(coliseo)
 	fx = Fx.new()
 	add_child(fx)
-	carrera = Carrera.new()
-	add_child(carrera)
-	carrera.terminada.connect(_fin_carrera)
+	acueducto = Carrera.new()
+	add_child(acueducto)
+	acueducto.terminada.connect(_fin_carrera)
+	catacumbas = Catacumbas.new()
+	add_child(catacumbas)
+	catacumbas.terminada.connect(_fin_carrera)
+	carrera = acueducto
 
 	camara = Camera3D.new()
 	camara.fov = 72
@@ -128,7 +140,7 @@ func _ready() -> void:
 	_preparar_rival()
 	if prueba_carrera:
 		hangar.visible = false
-		_empezar_carrera()
+		_empezar_carrera("catacumbas" if "--catacumbas" in OS.get_cmdline_user_args() else "acueducto")
 	elif prueba:
 		datos.construccion = Modulos.desde_lista(Modulos.RIVALES[1].construccion)
 		datos.montaje = Modulos.RIVALES[1].montaje.duplicate()
@@ -194,11 +206,12 @@ func _ambiente() -> void:
 	env.fog_light_color = Color(0.9, 0.75, 0.6)
 	env.fog_density = 0.0025
 	env.fog_sky_affect = 0.2
+	entorno = env
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 
-	var sol := DirectionalLight3D.new()
+	sol = DirectionalLight3D.new()
 	sol.rotation_degrees = Vector3(-38, 35, 0)
 	sol.light_color = Color(1.0, 0.9, 0.75)
 	sol.light_energy = 1.4
@@ -220,6 +233,7 @@ func _preparar_rival() -> void:
 func _ir_hangar() -> void:
 	estado = "hangar"
 	Engine.time_scale = 1.0
+	_ambiente_mazmorra(false)
 	for b in get_tree().get_nodes_in_group("balas"):
 		b.queue_free()
 	_quitar_bots()
@@ -237,8 +251,8 @@ func _ir_hangar() -> void:
 func _a_la_arena(modo := "duelo") -> void:
 	if not Piezas.problemas(datos.montaje, datos.construccion).is_empty():
 		return
-	if modo == "partida":
-		_empezar_carrera()
+	if modo == "acueducto" or modo == "catacumbas":
+		_empezar_carrera(modo)
 		return
 	coliseo.abrir_puerta(false)
 	hangar.visible = false
@@ -264,8 +278,24 @@ func _montaje_al_azar() -> Array:
 	return [Piezas.DE_SERIE.duplicate(), Modulos.desde_lista(Modulos.DE_SERIE)]
 
 
-func _empezar_carrera() -> void:
+## Bajo tierra: sin sol ni cielo, niebla oscura; las antorchas ponen la luz.
+func _ambiente_mazmorra(on: bool) -> void:
+	sol.visible = not on
+	entorno.background_mode = Environment.BG_COLOR if on else Environment.BG_SKY
+	entorno.background_color = Color(0.01, 0.01, 0.015)
+	entorno.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR if on else Environment.AMBIENT_SOURCE_SKY
+	entorno.ambient_light_color = Color(0.35, 0.3, 0.28)
+	entorno.ambient_light_energy = 0.35 if on else 0.7
+	entorno.fog_light_color = Color(0.08, 0.06, 0.05) if on else Color(0.9, 0.75, 0.6)
+	entorno.fog_density = 0.012 if on else 0.0025
+
+
+func _empezar_carrera(mapa := "acueducto") -> void:
 	_quitar_bots()
+	carrera = catacumbas if mapa == "catacumbas" else acueducto
+	hud_carrera.poner_mision(carrera)
+	_ambiente_mazmorra(mapa == "catacumbas")
+	jefe_avisado = false
 	for b in get_tree().get_nodes_in_group("balas"):
 		b.queue_free()
 	hangar.visible = false
@@ -304,7 +334,10 @@ func _empezar_carrera() -> void:
 	aviso_jugador = false
 	estado = "carrera_cuenta"
 	t_estado = 0.0
-	hud_carrera.decir("MISIÓN 1", "La carrera del acueducto · pasan los %d primeros" % carrera.CLASIFICAN)
+	if carrera == catacumbas:
+		hud_carrera.decir("LAS CATACUMBAS", "Los %d primeros se encierran con el Coloso de bronce" % carrera.CLASIFICAN)
+	else:
+		hud_carrera.decir("EL ACUEDUCTO", "Pasan los %d primeros" % carrera.CLASIFICAN)
 
 
 func _quitar_bots() -> void:
@@ -317,9 +350,13 @@ func _quitar_bots() -> void:
 		enemigo.collision_layer = 2
 	if hud_carrera:
 		hud_carrera.visible = false
-	if carrera:
-		carrera.activa = false
-		carrera.mechas = []
+	for mi in [acueducto, catacumbas]:
+		if mi:
+			mi.activa = false
+			mi.mechas = []
+	if catacumbas and catacumbas.jefe:
+		catacumbas.jefe.queue_free()
+		catacumbas.jefe = null
 
 
 func _proceso_carrera() -> void:
@@ -337,10 +374,25 @@ func _proceso_carrera() -> void:
 		"carrera":
 			if t_estado > 1.0 and hud_carrera.mensaje.text == "¡YA!":
 				hud_carrera.decir("")
+			if carrera.fase == "jefe_entra" and not jefe_avisado:
+				jefe_avisado = true
+				# los de dentro pasan a luchar de verdad contra el Coloso
+				for b in carrera.llegados:
+					if b != jugador or prueba_carrera:
+						var ia = IA.new(b)
+						ia.punteria = 1.1
+						ia.reflejos = 0.3
+						b.control = ia
+				if jugador in carrera.llegados:
+					hud_carrera.decir("¡SE CIERRA LA PUERTA!", "Destruye al Coloso: su núcleo de la espalda recibe el doble")
+				else:
+					hud_carrera.decir("TE HAS QUEDADO FUERA", "Los %d primeros luchan contra el Coloso" % carrera.CLASIFICAN)
+				animo = 1.0
+				aviso_jugador = true
 			if not aviso_jugador and jugador in carrera.llegados:
 				aviso_jugador = true
 				var p: int = carrera.llegados.find(jugador) + 1
-				hud_carrera.decir("¡CLASIFICADO!", "Has llegado %dº" % p)
+				hud_carrera.decir("¡CLASIFICADO!", "Has llegado %dº" % p if carrera == acueducto else "Has llegado %dº · espera al resto en la sala" % p)
 				animo = 1.0
 		"carrera_fin":
 			if Input.is_action_just_pressed("volver") and t_estado > 1.0:
@@ -352,16 +404,18 @@ func _fin_carrera(orden: Array) -> void:
 	t_estado = 0.0
 	var mio: int = orden.find(jugador) + 1
 	var premios: Array = []
-	if jugador in carrera.llegados and mio <= Progreso.PREMIO_PUESTO.size():
-		premios = datos.progreso.premiar(Progreso.PREMIO_PUESTO[mio - 1])
+	var n_premio: int = carrera.premio(jugador, orden)
+	if n_premio > 0:
+		premios = datos.progreso.premiar(n_premio)
 	hud_carrera.resultados(orden, premios, mio)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if prueba_carrera:
 		for i in orden.size():
 			var m = orden[i]
-			print("%dº %s · %s · x=%d · %s" % [i + 1, m.nombre, "llega" if m in carrera.llegados else "no llega", int(m.global_position.x),
+			print("%dº %s · %s · x=%d · %s" % [i + 1, m.nombre, carrera.texto_de(m), int(m.global_position.x),
 				"%s/%s/%s" % [m.montaje.piernas, m.montaje.brazo_i, m.montaje.brazo_d]])
-		print("Carrera: %d llegados en %.1f s" % [carrera.llegados.size(), carrera.t])
+		print("Carrera: %d llegados en %.1f s%s" % [carrera.llegados.size(), carrera.t,
+			(" · Coloso %s (vida %d de %d)" % ["DERROTADO" if carrera.derrotado else "gana", carrera.jefe.vida, carrera.jefe.vida_max]) if carrera.jefe else ""])
 		print("PRUEBA: todo bien" if carrera.llegados.size() >= 1 else "PRUEBA: nadie llega a la meta")
 		get_tree().quit()
 

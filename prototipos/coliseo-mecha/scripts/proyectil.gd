@@ -48,7 +48,10 @@ func _physics_process(d: float) -> void:
 	var r := get_world_3d().direct_space_state.intersect_ray(q)
 	if not r.is_empty():
 		var fx = get_parent()
-		if r.collider.has_method("recibir"):
+		if r.collider.has_method("recibir_de"):
+			r.collider.recibir_de(dueno, dano, false, vel.normalized() * empujon, vel.normalized())
+			fx.chispas(r.position, r.normal, color, 18, 9.0)
+		elif r.collider.has_method("recibir"):
 			r.collider.recibir(dano, false, vel.normalized() * empujon, vel.normalized())
 			fx.chispas(r.position, r.normal, color, 18, 9.0)
 		else:

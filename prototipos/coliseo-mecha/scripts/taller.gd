@@ -5,13 +5,14 @@ extends CanvasLayer
 ## variantes; Intro o Esc vuelven. La mochila abre el editor de la cuadrícula 4×4.
 
 signal cambio
-signal a_la_arena(modo: String)  # "partida" (10 mechas, misiones) o "duelo" (escalera de gladiadores)
+signal a_la_arena(modo: String)  # "acueducto" o "catacumbas" (10 mechas) o "duelo" (escalera de gladiadores)
 
 const Piezas = preload("res://scripts/piezas.gd")
 const Modulos = preload("res://scripts/modulos.gd")
 const Hangar = preload("res://scripts/hangar.gd")
 
-const FILAS := ["piernas", "torso", "cabeza", "brazo_i", "brazo_d", "mochila", "partida", "duelo"]
+const FILAS := ["piernas", "torso", "cabeza", "brazo_i", "brazo_d", "mochila", "acueducto", "catacumbas", "duelo"]
+const JUGAR := ["acueducto", "catacumbas", "duelo"]
 
 ## Cámara de cada vista, en coordenadas del mecha (mira hacia -Z): [dónde, a qué mira].
 const VISTAS := {
@@ -22,7 +23,8 @@ const VISTAS := {
 	"brazo_i": [Vector3(-6.4, 5.2, -3.6), Vector3(-2.3, 3.6, -1.2)],
 	"brazo_d": [Vector3(6.4, 5.2, -3.6), Vector3(2.3, 3.6, -1.2)],
 	"mochila": [Vector3(-1.5, 5.6, 7.5), Vector3(0, 4.7, 1.2)],
-	"partida": [Vector3(7.0, 7.2, 12.0), Vector3(0, 3.4, 0)],
+	"acueducto": [Vector3(7.0, 7.2, 12.0), Vector3(0, 3.4, 0)],
+	"catacumbas": [Vector3(7.0, 7.2, 12.0), Vector3(0, 3.4, 0)],
 	"duelo": [Vector3(7.0, 7.2, 12.0), Vector3(0, 3.4, 0)],
 }
 ## Puntos del mecha para elegir pieza con el ratón.
@@ -116,8 +118,8 @@ func preparar(p_datos: Dictionary, p_mecha, p_camara: Camera3D) -> void:
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.custom_minimum_size.y = 70 if FILAS[i] == "partida" else 54
-		b.add_theme_font_size_override("font_size", 28 if FILAS[i] == "partida" else 19)
+		b.custom_minimum_size.y = 60 if FILAS[i] in ["acueducto", "catacumbas"] else 50
+		b.add_theme_font_size_override("font_size", 22 if FILAS[i] in ["acueducto", "catacumbas"] else 18)
 		b.mouse_entered.connect(func(): if modo == "lista": _elegir_fila(i))
 		b.pressed.connect(func():
 			_elegir_fila(i)
@@ -233,7 +235,7 @@ func _elegir_fila(i: int) -> void:
 
 func _entrar() -> void:
 	var h := _hueco()
-	if h == "partida" or h == "duelo":
+	if h in JUGAR:
 		if Piezas.problemas(datos.montaje, datos.construccion).is_empty():
 			a_la_arena.emit(h)
 		return
@@ -351,12 +353,14 @@ func _refrescar() -> void:
 		var h: String = FILAS[i]
 		var b := botones[i]
 		var activa := i == fila
-		if h == "partida" or h == "duelo":
+		if h in JUGAR:
 			var pr := Piezas.problemas(datos.montaje, datos.construccion)
 			if not pr.is_empty():
 				b.text = "  Arregla el peso o el reactor"
-			elif h == "partida":
-				b.text = "  ¡JUGAR PARTIDA!\n  10 mechas · carrera del acueducto"
+			elif h == "acueducto":
+				b.text = "  ¡JUGAR! · El acueducto\n  10 mechas · pasan 6"
+			elif h == "catacumbas":
+				b.text = "  ¡JUGAR! · Las catacumbas\n  10 mechas · 5 contra el Coloso"
 			else:
 				b.text = "  Duelo en la arena\n  escalera de gladiadores"
 			b.disabled = not pr.is_empty()
@@ -382,7 +386,7 @@ func _refrescar() -> void:
 	ayuda.text = "↑↓ elegir pieza · Intro cambiarla · también con el ratón sobre el mecha"
 
 	var h := _hueco()
-	mecha.resaltar(h if not (h in ["partida", "duelo"]) and modo != "mochila" else "")
+	mecha.resaltar(h if not (h in JUGAR) and modo != "mochila" else "")
 	if modo == "elegir":
 		var cat := Piezas.catalogo(h)
 		var ids := cat.keys()
@@ -403,7 +407,7 @@ func _poner_numeros(h: String, f: Dictionary) -> void:
 	match h:
 		"piernas":
 			filas = [["Carga", f.carga, 42.0, "%d"], ["Velocidad", f.vel, 14.0, "%.1f m/s"], ["Vida", f.vida + 300.0, 550.0, "%+d" % f.vida],
-				["Salto", f.empuje, 1.25, "×%.2f"], ["Aguante", 1.0 / f.aturdir, 2.0, "×%.1f"]]
+				["Impulso", f.empuje, 1.25, "×%.2f"], ["Aguante", 1.0 / f.aturdir, 2.0, "×%.1f"]]
 		"torso":
 			filas = [["Reactor", f.reactor, 16.0, "%d"], ["Vida", f.vida + 200.0, 550.0, "%+d" % f.vida], ["Peso", f.peso, 9.0, "%d"]]
 		"cabeza":

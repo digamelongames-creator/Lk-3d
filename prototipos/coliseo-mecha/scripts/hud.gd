@@ -238,7 +238,7 @@ func preparar(p_jugador, p_enemigo, p_control) -> void:
 	ayuda.offset_left = 20
 	ayuda.offset_top = -150
 	ayuda.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	ayuda.text = "WASD mover · Ratón apuntar\nClic izq. cañón · Clic der./F puñetazo\nMayús impulso · Espacio propulsores\nQ fijar rival · Esc soltar ratón · F11 pantalla\nR reiniciar combate"
+	ayuda.text = "WASD mover · Ratón apuntar\nClic izq. cañón · Clic der./F puñetazo\nMayús o Espacio: impulso\nQ fijar rival · Esc soltar ratón · F11 pantalla\nR reiniciar combate"
 	add_child(ayuda)
 
 
@@ -311,7 +311,7 @@ func _process(d: float) -> void:
 			f.bg_color = Color(1, 0.85, 0.3) if listo else Color(0.6, 0.6, 0.6)
 			txt.text = "%s (%s)%s" % [b.f.nombre, raton, " · LISTO" if listo else ""]
 	energia.value = jugador.prop / maxf(jugador.stats.prop_max, 1.0)
-	energia_txt.text = "PROPULSIÓN" if jugador.stats.prop_max > 0.0 else "SIN PROPULSIÓN"
+	energia_txt.text = ("IMPULSO (Mayús o Espacio)" if jugador.t_impulso_espera <= 0.0 else "impulso recargando...") if jugador.stats.prop_max > 0.0 else "SIN PROPULSIÓN: sin impulso"
 
 	if control_jugador:
 		mira.visible = true

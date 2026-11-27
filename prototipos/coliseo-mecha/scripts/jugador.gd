@@ -77,9 +77,8 @@ func pensar(d: float) -> void:
 	var capturado := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	mecha.gatillo_d = Input.is_action_pressed("disparar") and capturado
 	mecha.gatillo_i = Input.is_action_pressed("punetazo") and capturado
-	if Input.is_action_just_pressed("impulso"):
+	if Input.is_action_just_pressed("impulso") or Input.is_action_just_pressed("propulsor"):
 		mecha.pedir_impulso = true
-	mecha.propulsor = Input.is_action_pressed("propulsor")
 
 
 func _process(d: float) -> void:

@@ -13,7 +13,7 @@ const PIERNAS := {
 		"carga": 30, "vel": 11.5, "vida": 0.0, "empuje": 1.0, "impulso": 1.0, "aturdir": 1.0, "cadera": 3.2},
 	"tanque": {"nombre": "Piernas de tanque", "texto": "Aguantan mucho peso y casi no se las aturde, pero son lentas.",
 		"carga": 42, "vel": 8.5, "vida": 250.0, "empuje": 0.85, "impulso": 0.85, "aturdir": 0.5, "cadera": 2.9},
-	"zancudas": {"nombre": "Piernas zancudas", "texto": "Rápidas y saltarinas. Poca carga y menos vida.",
+	"zancudas": {"nombre": "Piernas zancudas", "texto": "Rápidas, con impulso más largo y que se recarga antes. Poca carga y menos vida.",
 		"carga": 24, "vel": 14.0, "vida": -150.0, "empuje": 1.25, "impulso": 1.12, "aturdir": 1.2, "cadera": 3.6},
 }
 

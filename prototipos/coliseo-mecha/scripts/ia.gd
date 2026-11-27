@@ -94,7 +94,8 @@ func pensar(d: float) -> void:
 		var b: Dictionary = mecha.brazos[l]
 		if b.f.tipo != "golpe":
 			continue
-		var pulsa: bool = dist < b.f.alcance + 2.5 and b.t_recarga <= 0.0 and randf() < (6.0 if agresivo or corto else 2.5) * d
+		var rr: float = r.radio if "radio" in r else 0.0
+		var pulsa: bool = dist < b.f.alcance + 2.5 + rr and b.t_recarga <= 0.0 and randf() < (6.0 if agresivo or corto else 2.5) * d
 		if l == "i":
 			mecha.gatillo_i = pulsa
 		else:
@@ -129,7 +130,8 @@ func pensar(d: float) -> void:
 		if randf() < 0.5:
 			t_propulsor = randf_range(0.4, 0.9)
 	t_propulsor -= d
-	mecha.propulsor = t_propulsor > 0.0
+	if t_propulsor > 0.0 and randf() < d * 2.0:
+		mecha.pedir_impulso = true  # ya no vuela: un impulso de vez en cuando
 
 	# disparo a ráfagas, con línea de tiro
 	t_vista -= d

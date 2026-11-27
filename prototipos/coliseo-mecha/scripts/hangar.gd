@@ -238,7 +238,7 @@ static func texto_totales(montaje: Dictionary, cons: Array) -> String:
 	var rojo := func(v, lim): return "[color=#ff6050]%d / %d[/color]" % [v, lim] if v > lim else "%d / %d" % [v, lim]
 	var txt := "[b]Vida[/b] %d" % s.vida
 	txt += "\n[b]Escudo[/b] %d  (recarga %d/s)" % [s.escudo_max, s.escudo_regen] if s.escudo_max > 0 else "\n[b]Escudo[/b] [color=#ff6050]ninguno[/color]"
-	txt += "\n[b]Propulsión[/b] %d  (recarga %d/s)" % [s.prop_max, s.prop_regen] if s.prop_max > 0 else "\n[b]Propulsión[/b] [color=#ff6050]ninguna: ni impulso ni vuelo[/color]"
+	txt += "\n[b]Propulsión[/b] %d  (recarga %d/s)" % [s.prop_max, s.prop_regen] if s.prop_max > 0 else "\n[b]Propulsión[/b] [color=#ff6050]ninguna: sin impulso[/color]"
 	txt += "\n[b]Velocidad[/b] %.1f m/s    [b]Giro[/b] %d °/s" % [s.vel, roundi(rad_to_deg(s.giro))]
 	if s.calor < 1.0:
 		txt += "\n[b]Armas[/b] calientan %d %% menos" % roundi(100.0 * (1.0 - s.calor))

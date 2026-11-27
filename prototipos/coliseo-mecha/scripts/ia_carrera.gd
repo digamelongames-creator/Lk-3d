@@ -1,6 +1,7 @@
 extends RefCounted
-## Bot de la carrera: sigue la ruta del circuito con su propio carril, salta el abismo
-## con los propulsores, se desatasca con el impulso y, de paso, empuja o dispara a quien tenga cerca.
+## Bot de la carrera: sigue la ruta del circuito (cualquier mapa que vaya hacia -x) con su propio
+## carril, apunta a las catapultas, se desatasca con el impulso y, de paso, empuja o dispara
+## a quien tenga cerca.
 
 var mecha
 var carrera
@@ -8,7 +9,6 @@ var i_ruta := 0
 var carril := 0.0      # de -1 a 1, dónde va dentro del ancho del tramo
 var t_carril := 0.0
 var t_atasco := 0.0
-var t_propulsor := 0.0
 var t_pelea := 0.0
 var agresivo := randf() < 0.5
 var catapulta_z := 0.0
@@ -18,7 +18,8 @@ func _init(p_mecha, p_carrera) -> void:
 	mecha = p_mecha
 	carrera = p_carrera
 	carril = randf_range(-1.0, 1.0)
-	catapulta_z = carrera.CATAPULTAS_Z.pick_random()
+	var cat: Array = carrera.CATAPULTAS_Z
+	catapulta_z = cat.pick_random() if not cat.is_empty() else 0.0
 
 
 func pensar(d: float) -> void:
@@ -36,24 +37,14 @@ func pensar(d: float) -> void:
 	var z: float = carril * r[2]
 	if r[2] == 0.0:
 		z = catapulta_z  # el punto de las catapultas
-	var objetivo := Vector3(r[0], p.y, z)
+	var objetivo := Vector3(r[0], p.y, z + carrera.Z0)
 	var a := objetivo - p
 	a.y = 0
 	var dir := a.normalized()
 	mecha.mover = dir
 	mecha.mirar_yaw = atan2(-dir.x, -dir.z)
 
-	# abismo: si no ha cogido catapulta, propulsores a fondo
-	t_propulsor -= d
-	if p.x < 284.0 and p.x > 262.0 and p.y > 14.0:
-		mecha.propulsor = true
-	elif p.x < 286.0 and p.x > 283.0 and mecha.is_on_floor():
-		t_propulsor = 1.2
-		mecha.propulsor = true
-	else:
-		mecha.propulsor = t_propulsor > 0.0
-
-	# atascado: impulso hacia delante y un saltito
+	# atascado: impulso hacia delante
 	var rapidez := Vector2(mecha.velocity.x, mecha.velocity.z).length()
 	if rapidez < 2.0 and mecha.t_aturdido <= 0.0:
 		t_atasco += d
@@ -63,7 +54,6 @@ func pensar(d: float) -> void:
 		t_atasco = 0.0
 		mecha.mover = (dir + Vector3(0, 0, randf_range(-0.7, 0.7))).normalized()
 		mecha.pedir_impulso = true
-		t_propulsor = 0.5
 	# a veces un impulso para adelantar
 	elif randf() < 0.15 * d and mecha.prop > 60.0:
 		mecha.pedir_impulso = true

@@ -16,9 +16,8 @@ const GRAVEDAD := 30.0
 const IMPULSO_COSTE := 30.0
 const IMPULSO_VEL := 34.0
 const IMPULSO_T := 0.22
-const PROPULSOR_EMPUJE := 55.0
-const PROPULSOR_COSTE := 40.0
-const PROPULSOR_VMAX := 9.0
+const IMPULSO_ESPERA := 1.3  # s entre impulsos (el empuje de propulsores extra y zancudas lo acorta)
+# Diego (27 nov): sin vuelo; el generador de propulsión solo da el impulso.
 const CALOR_ENFRIA := 34.0
 const CALOR_ENFRIA_BLOQUEO := 42.0
 const ESPERA_ENFRIAR := 0.35
@@ -32,7 +31,7 @@ var punto_mira := Vector3.ZERO
 var gatillo_i := false  # brazo izquierdo (mantener)
 var gatillo_d := false  # brazo derecho
 var pedir_impulso := false
-var propulsor := false
+var propulsor := false  # ya no vuela: Espacio también da el impulso
 
 # --- estado ---
 var control
@@ -50,6 +49,8 @@ var construccion: Array = []
 var stats: Dictionary = {}
 var brazos := {}  # "i"/"d" → estado del arma
 var t_impulso := 0.0
+var t_impulso_espera := 0.0
+var frenado := 0.0  # arañas pegadas: anda a menos de la mitad
 var dir_impulso := Vector3.ZERO
 var t_aturdido := 0.0
 var vel_h := Vector3.ZERO
@@ -112,7 +113,7 @@ func preparar(p_nombre: String, cuerpo: Color, luz: Color, p_fx) -> void:
 	color_luz = luz
 	fx = p_fx
 	collision_layer = 2
-	collision_mask = 1 | 2
+	collision_mask = 1 | 2 | 8
 	floor_snap_length = 0.6
 	var forma := CollisionShape3D.new()
 	var capsula := CapsuleShape3D.new()
@@ -517,6 +518,8 @@ func restablecer(pos: Vector3, yaw: float) -> void:
 	t_escudo = 0.0
 	destello_escudo = 0.0
 	t_impulso = 0.0
+	t_impulso_espera = 0.0
+	frenado = 0.0
 	t_aturdido = 0.0
 	mover = Vector3.ZERO
 	gatillo_i = false
@@ -555,6 +558,8 @@ func _physics_process(d: float) -> void:
 		mover = Vector3.ZERO
 
 	t_aturdido -= d
+	t_impulso_espera -= d
+	frenado -= d
 	if not muerto:
 		rotation.y = rotate_toward(rotation.y, mirar_yaw, float(stats.giro) * d)
 
@@ -571,9 +576,10 @@ func _physics_process(d: float) -> void:
 	# impulso
 	if pedir_impulso:
 		pedir_impulso = false
-		if prop >= IMPULSO_COSTE and t_impulso <= 0.0 and t_aturdido <= 0.0:
+		if prop >= IMPULSO_COSTE and t_impulso <= 0.0 and t_impulso_espera <= 0.0 and t_aturdido <= 0.0:
 			prop -= IMPULSO_COSTE
 			t_impulso = IMPULSO_T
+			t_impulso_espera = IMPULSO_ESPERA / maxf(float(stats.empuje), 0.5)
 			for l in LADOS:
 				brazos[l].t_carga = 0.0
 			dir_impulso = mover.normalized() if mover.length() > 0.2 else global_basis.z
@@ -600,27 +606,25 @@ func _physics_process(d: float) -> void:
 	elif t_aturdido > 0.0:
 		vel_h = vel_h.move_toward(Vector3.ZERO, ACEL * d)
 	elif golpe != null:
-		if hacia_rival.length() < 12.0 and hacia_rival.length() > 3.5:
+		var rr: float = rival.radio if rival and "radio" in rival else 0.0
+		if hacia_rival.length() < 12.0 + rr and hacia_rival.length() > 3.5 + rr:
 			vel_h = hacia_rival.normalized() * float(golpe.f.estocada)
 			mirar_yaw = atan2(-hacia_rival.x, -hacia_rival.z)
 		else:
 			vel_h = vel_h.move_toward(Vector3.ZERO, ACEL * d)
 	else:
 		var ctrl := 1.0 if is_on_floor() else 0.6
-		vel_h = vel_h.move_toward(mover.limit_length(1.0) * float(stats.vel), ACEL * ctrl * d)
+		var vmax: float = float(stats.vel) * (0.45 if frenado > 0.0 else 1.0)
+		vel_h = vel_h.move_toward(mover.limit_length(1.0) * vmax, ACEL * ctrl * d)
 
 	empuje = empuje.move_toward(Vector3.ZERO, 38.0 * d)
 	velocity.x = vel_h.x + empuje.x
 	velocity.z = vel_h.z + empuje.z
 
-	propulsando = propulsor and prop > 0.0 and t_aturdido <= 0.0
-	if propulsando:
-		velocity.y = minf(velocity.y + PROPULSOR_EMPUJE * stats.empuje * d, PROPULSOR_VMAX * stats.empuje)
-		prop = maxf(0.0, prop - PROPULSOR_COSTE * d)
-	else:
-		velocity.y -= GRAVEDAD * d
-		if t_impulso <= 0.0:
-			prop = minf(stats.prop_max, prop + stats.prop_regen * d * (1.0 if is_on_floor() else 0.4))
+	propulsando = false
+	velocity.y -= GRAVEDAD * d
+	if t_impulso <= 0.0:
+		prop = minf(stats.prop_max, prop + stats.prop_regen * d)
 
 	var en_aire := not is_on_floor()
 	var vy_antes := velocity.y
@@ -700,9 +704,13 @@ func _soltar_golpe(b: Dictionary) -> void:
 	var dy := absf(a.y)
 	a.y = 0
 	var frente := -global_basis.z
-	if a.length() <= float(f.alcance) and dy < 4.5 and frente.dot(a.normalized()) > 0.35:
+	var rr: float = rival.radio if "radio" in rival else 0.0
+	if a.length() <= float(f.alcance) + rr and dy < 4.5 + rr and frente.dot(a.normalized()) > 0.35:
 		var dir := a.normalized()
-		rival.recibir(f.dano, true, dir * float(f.empujon), dir, f.aturdido)
+		if rival.has_method("recibir_de"):
+			rival.recibir_de(self, f.dano, true, dir * float(f.empujon), dir, f.aturdido)
+		else:
+			rival.recibir(f.dano, true, dir * float(f.empujon), dir, f.aturdido)
 		fx.chispas(rival.centro() - dir * 1.6, -dir, Color(1, 0.8, 0.4), 40 + int(f.dano / 5.0), 14.0)
 	else:
 		fx.polvo(b.punta.global_position, Vector3.ZERO)

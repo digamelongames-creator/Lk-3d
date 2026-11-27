@@ -16,11 +16,17 @@ const META_X := 36.0
 const CLASIFICAN := 6
 const TIEMPO := 240.0
 ## Puntos de control [x, altura del suelo]
-const CONTROL := [[472.0, ALTO], [392.0, ALTO], [316.0, ALTO], [262.0, ALTO2], [242.0, ALTO2], [158.0, ALTO2], [104.0, ALTO2]]
+const CONTROL := [[472.0, ALTO], [392.0, ALTO], [316.0, ALTO], [270.0, ALTO2], [242.0, ALTO2], [158.0, ALTO2], [104.0, ALTO2]]
 ## Ruta de los bots: [x, y, medio ancho por el que pueden ir]
 const RUTA := [[475.0, ALTO, 9.0], [395.0, ALTO, 9.0], [318.0, ALTO, 9.0], [289.0, 20.0, 0.0], [262.0, ALTO2, 7.0],
 	[245.0, ALTO2, 8.0], [160.0, ALTO2, 7.0], [108.0, ALTO2, 2.5], [100.0, ALTO2, 2.5], [48.0, 1.0, 4.0], [10.0, 0.0, 6.0]]
 const CATAPULTAS_Z := [-7.0, 0.0, 7.0]
+const Z0 := 0.0
+const TITULO := "MISIÓN 1 · LA CARRERA DEL ACUEDUCTO"
+const NOMBRE := "Carrera del acueducto"
+const X_INICIO := 500.0
+var fase := "carrera"  # misma interfaz que las catacumbas (allí hay fase de jefe)
+var jefe = null
 
 var fx
 var mechas: Array = []
@@ -160,9 +166,9 @@ func _ready() -> void:
 	for z in CATAPULTAS_Z:
 		_caja_visual(self, Vector3(5.0, 0.3, 5.0), Vector3(287.0, 20.15, z), brillo)
 		_caja_visual(self, Vector3(1.0, 2.0, 5.0), Vector3(289.5, 21.0, z), bronce)
-	_plataforma(245.0, 266.0, ALTO2, 24.0, piedra)
+	_plataforma(245.0, 274.0, ALTO2, 24.0, piedra)
 	_arcos(284.0, 318.0, 16.0, 24.0)
-	_arcos(245.0, 266.0, ALTO2, 24.0)
+	_arcos(245.0, 274.0, ALTO2, 24.0)
 
 	# 4 · pasillo de las balistas y los drones
 	_plataforma(160.0, 245.0, ALTO2, 24.0, piedra)
@@ -271,7 +277,28 @@ func puesto(m) -> int:
 
 
 func avance(m) -> float:
-	return clampf((500.0 - m.global_position.x) / (500.0 - META_X), 0.0, 1.0)
+	return avance_x(m.global_position.x)
+
+
+func avance_x(x: float) -> float:
+	return clampf((X_INICIO - x) / (X_INICIO - META_X), 0.0, 1.0)
+
+
+## Para la tabla final y los premios.
+func paso(m) -> bool:
+	return m in llegados
+
+
+func texto_de(m) -> String:
+	return "clasificado" if m in llegados else "eliminado"
+
+
+func premio(m, orden: Array) -> int:
+	var Progreso = load("res://scripts/progreso.gd")
+	var i := orden.find(m)
+	if m in llegados and i < Progreso.PREMIO_PUESTO.size():
+		return Progreso.PREMIO_PUESTO[i]
+	return 0
 
 
 # ---------------------------------------------------------------- paso

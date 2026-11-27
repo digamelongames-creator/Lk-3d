@@ -17,6 +17,10 @@ var prop: ProgressBar
 var prop_txt: Label
 var tabla: RichTextLabel
 var panel_tabla: Panel
+var jefe_barra: ProgressBar
+var jefe_txt: Label
+var vida_barra: ProgressBar
+var vida_txt: Label
 var t := 0.0
 
 
@@ -30,8 +34,8 @@ class Recorrido extends Control:
 		var c = hud.carrera
 		if c == null:
 			return
-		for x in [392.0, 316.0, 262.0, 158.0, 104.0]:
-			var f: float = (500.0 - x) / (500.0 - c.META_X)
+		for cp in c.CONTROL.slice(1):
+			var f: float = c.avance_x(cp[0])
 			draw_line(Vector2(w * f, 4), Vector2(w * f, 18), Color(1, 1, 1, 0.4), 2.0)
 		draw_string(ThemeDB.fallback_font, Vector2(w + 8, 18), "META", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 0.85, 0.3))
 		for m in c.mechas:
@@ -85,7 +89,6 @@ func preparar(p_carrera, p_jugador) -> void:
 	carrera = p_carrera
 	jugador = p_jugador
 	titulo = _label(24, Color(1, 0.85, 0.3))
-	titulo.text = "MISIÓN 1 · LA CARRERA DEL ACUEDUCTO"
 	_poner(titulo, 0.3, 0.7, 0.0, 14)
 	reloj = _label(44)
 	_poner(reloj, 0.4, 0.6, 0.0, 46)
@@ -116,6 +119,17 @@ func preparar(p_carrera, p_jugador) -> void:
 	prop_txt = _label(16)
 	_poner(prop_txt, 0.38, 0.62, 0.93, 16)
 
+	jefe_txt = _label(26, Color(1, 0.6, 0.3))
+	jefe_txt.text = "EL COLOSO DE BRONCE · su núcleo de la espalda recibe el doble"
+	_poner(jefe_txt, 0.2, 0.8, 0.0, 140)
+	jefe_barra = _barra(Color(0.9, 0.25, 0.1))
+	_poner(jefe_barra, 0.2, 0.8, 0.0, 176, 26)
+	vida_txt = _label(20)
+	vida_txt.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_poner(vida_txt, 0.03, 0.27, 0.78, -28)
+	vida_barra = _barra(Color(0.25, 0.65, 1.0))
+	_poner(vida_barra, 0.03, 0.27, 0.78, 0, 22)
+
 	panel_tabla = Panel.new()
 	var s := StyleBoxFlat.new()
 	s.bg_color = Color(0.05, 0.05, 0.07, 0.9)
@@ -141,6 +155,17 @@ func preparar(p_carrera, p_jugador) -> void:
 	panel_tabla.visible = false
 
 
+## Cambia de misión (acueducto o catacumbas).
+func poner_mision(m) -> void:
+	carrera = m
+	titulo.text = m.TITULO
+	panel_tabla.visible = false
+	jefe_barra.visible = false
+	jefe_txt.visible = false
+	vida_barra.visible = false
+	vida_txt.visible = false
+
+
 func decir(texto: String, subtexto := "") -> void:
 	mensaje.text = texto
 	sub.text = subtexto
@@ -153,19 +178,21 @@ func resultados(orden: Array, premios: Array, mio: int) -> void:
 	panel_tabla.visible = true
 	mensaje.text = ""
 	sub.text = ""
-	var txt := "[center][b][color=#ffd84d]RESULTADOS · CARRERA DEL ACUEDUCTO[/color][/b][/center]\n\n"
+	var txt := "[center][b][color=#ffd84d]RESULTADOS · %s[/color][/b][/center]\n\n" % carrera.NOMBRE.to_upper()
+	if carrera.get("cabecera") != null:
+		txt += "[center]%s[/center]\n\n" % carrera.cabecera
 	for i in orden.size():
 		var m = orden[i]
-		var pasa: bool = i < carrera.CLASIFICAN and m in carrera.llegados
+		var pasa: bool = carrera.paso(m)
 		var color := "#7fe07f" if pasa else "#ff7060"
 		var yo := "  [b]← TÚ[/b]" if m == jugador else ""
-		txt += "[color=%s]%dº  %s  ·  %s[/color]%s\n" % [color, i + 1, m.nombre, "clasificado" if pasa else "eliminado", yo]
+		txt += "[color=%s]%dº  %s  ·  %s[/color]%s\n" % [color, i + 1, m.nombre, carrera.texto_de(m), yo]
 	txt += "\n"
 	if premios.is_empty():
-		txt += "[center]Esta vez no hay mejoras: hay que quedar entre los %d primeros.[/center]" % carrera.CLASIFICAN
+		txt += "[center]Esta vez no hay mejoras.[/center]"
 	else:
 		txt += "[center][b][color=#ffd84d]¡MEJORAS GANADAS (%dº)![/color][/b]\n%s[/center]" % [mio, "\n".join(premios)]
-	txt += "\n\n[center][color=#aaaaaa]Misiones 2 y 3 (supervivencia y jefe final): próximamente.\nIntro para volver al taller[/color][/center]"
+	txt += "\n\n[center][color=#aaaaaa]Intro para volver al taller[/color][/center]"
 	tabla.text = txt
 
 
@@ -175,6 +202,20 @@ func _process(d: float) -> void:
 	t += d
 	var resto: float = maxf(0.0, carrera.TIEMPO - carrera.t)
 	reloj.text = "%d:%02d" % [int(resto) / 60, int(resto) % 60]
+	var jefe = carrera.jefe
+	var con_jefe: bool = jefe != null and carrera.fase in ["jefe_entra", "jefe"]
+	jefe_barra.visible = con_jefe
+	jefe_txt.visible = con_jefe
+	vida_barra.visible = con_jefe and jugador in carrera.llegados
+	vida_txt.visible = vida_barra.visible
+	recorrido.visible = not con_jefe
+	if con_jefe:
+		jefe_barra.value = jefe.vida / jefe.vida_max
+		vida_barra.value = jugador.vida / jugador.vida_max
+		var mio := int(carrera.dano_de.get(jugador, 0.0))
+		vida_txt.text = "TU VIDA · daño al Coloso %d%s" % [mio, " · DESTRUIDO" if jugador.muerto else ""]
+		resto = maxf(0.0, carrera.TIEMPO_JEFE - carrera.t_fase) if carrera.fase == "jefe" else carrera.TIEMPO_JEFE
+		reloj.text = "%d:%02d" % [int(resto) / 60, int(resto) % 60]
 	var n: int = carrera.puesto(jugador)
 	puesto.text = "%dº" % n
 	puesto.add_theme_color_override("font_color", Color(0.5, 1, 0.5) if n <= carrera.CLASIFICAN else Color(1, 0.5, 0.4))
@@ -194,4 +235,4 @@ func _process(d: float) -> void:
 			f.bg_color = Color(1, 0.85, 0.3) if listo else Color(0.6, 0.6, 0.6)
 		brazo_txt[l].text = "%s (%s)" % [b.f.nombre, raton]
 	prop.value = jugador.prop / maxf(jugador.stats.prop_max, 1.0)
-	prop_txt.text = "PROPULSIÓN (Espacio vuela · Mayús impulso)" if jugador.stats.prop_max > 0.0 else "SIN PROPULSIÓN"
+	prop_txt.text = ("IMPULSO (Mayús o Espacio)" if jugador.t_impulso_espera <= 0.0 else "impulso recargando...") if jugador.stats.prop_max > 0.0 else "SIN PROPULSIÓN: sin impulso"
