@@ -57,6 +57,7 @@ var empuje := Vector3.ZERO
 var propulsando := false
 var fx
 var golpes_espalda := 0  # para la prueba
+var carrera := false  # en la carrera nadie muere: los golpes empujan y aturden
 var destello_escudo := 0.0
 
 # --- piezas ---
@@ -502,6 +503,7 @@ func _danar_modulo(dano: float) -> void:
 func restablecer(pos: Vector3, yaw: float) -> void:
 	activo = false
 	muerto = false
+	carrera = false
 	equipar(montaje, construccion)
 	global_position = pos
 	rotation = Vector3(0, yaw, 0)
@@ -524,6 +526,21 @@ func restablecer(pos: Vector3, yaw: float) -> void:
 	humo.emitting = false
 	mat_cuerpo.emission = Color.BLACK
 	reset_physics_interpolation()
+
+
+## Vuelve a un punto de control tras caerse (no repara nada).
+func reaparecer(pos: Vector3, yaw: float) -> void:
+	global_position = pos
+	rotation.y = yaw
+	mirar_yaw = yaw
+	velocity = Vector3.ZERO
+	vel_h = Vector3.ZERO
+	empuje = Vector3.ZERO
+	t_impulso = 0.0
+	t_aturdido = 0.6
+	reset_physics_interpolation()
+	fx.polvo(pos, Vector3.ZERO)
+	fx.chispas(centro(), Vector3.UP, color_luz, 30, 8.0)
 
 
 # ---------------------------------------------------------------- paso
@@ -699,6 +716,20 @@ func recibir(cantidad: float, por_golpe: bool, empujon: Vector3, dir := Vector3.
 	if por_detras:
 		golpes_espalda += 1
 	var aguante: float = stats.aturdir
+	if carrera:
+		# el escudo para el empujón de las balas; los golpes lo atraviesan
+		if escudo > 0.0 and not por_golpe:
+			escudo = maxf(0.0, escudo - maxf(cantidad, 8.0))
+			t_escudo = 0.0
+			destello_escudo = 1.0
+			return
+		empuje += empujon * aguante * (1.0 if por_golpe else 2.5)
+		if por_golpe:
+			t_aturdido = aturdido * aguante
+			velocity.y = maxf(velocity.y, 5.0 * aguante)
+		_destello(0.6 if por_golpe else 0.25)
+		golpeado.emit(0.0, por_golpe)
+		return
 	empuje += empujon * aguante
 	if escudo > 0.0:
 		t_escudo = 0.0

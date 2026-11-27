@@ -2,7 +2,9 @@ extends Node3D
 ## Coliseo Mecha (prototipo): tu mecha contra otro en la arena del Coliseo.
 ## Antes de cada combate, el taller: piernas, torso, cabeza, un arma en cada brazo y la mochila 4×4.
 ## Escalera de 5 gladiadores; combate a 3 rondas (gana quien gane 2), 99 segundos por ronda.
+## «Jugar partida»: misión 1, la carrera del acueducto, contra 9 bots (pasan 6); las mejoras se ganan jugando.
 ## «-- --prueba» enfrenta a dos IA contra toda la escalera a cámara rápida y se cierra.
+## «-- --prueba-carrera» corre la carrera con 10 bots a cámara rápida y se cierra.
 
 const Mecha = preload("res://scripts/mecha.gd")
 const IA = preload("res://scripts/ia.gd")
@@ -13,6 +15,12 @@ const Fx = preload("res://scripts/fx.gd")
 const Modulos = preload("res://scripts/modulos.gd")
 const Taller = preload("res://scripts/taller.gd")
 const Piezas = preload("res://scripts/piezas.gd")
+const Carrera = preload("res://scripts/carrera.gd")
+const IACarrera = preload("res://scripts/ia_carrera.gd")
+const HudCarrera = preload("res://scripts/hud_carrera.gd")
+const Progreso = preload("res://scripts/progreso.gd")
+const NOMBRES_BOTS := ["AQUILA", "BRUTUS", "CASSIUS", "DRUSUS", "FLAVIUS", "GALBA", "LUPUS", "MAXIMUS",
+	"NERO", "SPARTACUS", "TITUS", "VARUS", "CORVUS", "RUFUS"]
 const CHATARRA_INICIAL := 150
 const CHATARRA_DERROTA := 40
 
@@ -48,20 +56,30 @@ var datos := {
 }
 var ganado := 0
 var rotos := 0
+var prueba_carrera := false
+var carrera
+var hud_carrera
+var bots: Array = []
+var aviso_jugador := false
 
 
 func _ready() -> void:
 	randomize()
 	_acciones()
 	prueba = "--prueba" in OS.get_cmdline_user_args()
-	if prueba:
+	prueba_carrera = "--prueba-carrera" in OS.get_cmdline_user_args()
+	if prueba or prueba_carrera:
 		escala = 4.0
+	datos.progreso = Progreso.new(not (prueba or prueba_carrera))
 
 	_ambiente()
 	coliseo = Coliseo.new()
 	add_child(coliseo)
 	fx = Fx.new()
 	add_child(fx)
+	carrera = Carrera.new()
+	add_child(carrera)
+	carrera.terminada.connect(_fin_carrera)
 
 	camara = Camera3D.new()
 	camara.fov = 72
@@ -98,13 +116,20 @@ func _ready() -> void:
 	hud = Hud.new()
 	add_child(hud)
 	hud.preparar(jugador, enemigo, null if prueba else control_j)
+	hud_carrera = HudCarrera.new()
+	add_child(hud_carrera)
+	hud_carrera.preparar(carrera, jugador)
+	hud_carrera.visible = false
 	hangar = Taller.new()
 	add_child(hangar)
 	hangar.preparar(datos, jugador, camara)
 	hangar.cambio.connect(func(): jugador.equipar(datos.montaje, datos.construccion))
 	hangar.a_la_arena.connect(_a_la_arena)
 	_preparar_rival()
-	if prueba:
+	if prueba_carrera:
+		hangar.visible = false
+		_empezar_carrera()
+	elif prueba:
 		datos.construccion = Modulos.desde_lista(Modulos.RIVALES[1].construccion)
 		datos.montaje = Modulos.RIVALES[1].montaje.duplicate()
 		jugador.equipar(datos.montaje, datos.construccion)
@@ -197,6 +222,7 @@ func _ir_hangar() -> void:
 	Engine.time_scale = 1.0
 	for b in get_tree().get_nodes_in_group("balas"):
 		b.queue_free()
+	_quitar_bots()
 	_preparar_rival()
 	jugador.equipar(datos.montaje, datos.construccion)
 	jugador.restablecer(Vector3(0, 0, 6), 0.0)
@@ -208,9 +234,13 @@ func _ir_hangar() -> void:
 	hangar.abrir()
 
 
-func _a_la_arena() -> void:
+func _a_la_arena(modo := "duelo") -> void:
 	if not Piezas.problemas(datos.montaje, datos.construccion).is_empty():
 		return
+	if modo == "partida":
+		_empezar_carrera()
+		return
+	coliseo.abrir_puerta(false)
 	hangar.visible = false
 	hangar.hangar.visible = false
 	hud.visible = true
@@ -220,6 +250,120 @@ func _a_la_arena() -> void:
 	control_j.set_process_unhandled_input(true)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_reiniciar_combate()
+
+
+# ---------------------------------------------------------------- carrera (misión 1)
+func _montaje_al_azar() -> Array:
+	for intento in 30:
+		var mo := {}
+		for h in ["piernas", "torso", "cabeza", "brazo_i", "brazo_d"]:
+			mo[h] = Piezas.catalogo(h).keys().pick_random()
+		var cons := Modulos.desde_lista(Modulos.RIVALES.pick_random().construccion)
+		if Piezas.problemas(mo, cons).is_empty():
+			return [mo, cons]
+	return [Piezas.DE_SERIE.duplicate(), Modulos.desde_lista(Modulos.DE_SERIE)]
+
+
+func _empezar_carrera() -> void:
+	_quitar_bots()
+	for b in get_tree().get_nodes_in_group("balas"):
+		b.queue_free()
+	hangar.visible = false
+	hangar.hangar.visible = false
+	hud.visible = false
+	hud_carrera.visible = true
+	hud_carrera.panel_tabla.visible = false
+	jugador.resaltar("")
+	jugador.equipar(datos.montaje, datos.construccion)
+	coliseo.abrir_puerta(true)
+	enemigo.visible = false
+	enemigo.process_mode = Node.PROCESS_MODE_DISABLED
+	enemigo.collision_layer = 0
+	enemigo.global_position = Vector3(0, -50, 0)
+	var nombres := NOMBRES_BOTS.duplicate()
+	nombres.shuffle()
+	for k in 9:
+		var b = Mecha.new()
+		var c := Color.from_hsv(randf(), randf_range(0.4, 0.8), randf_range(0.35, 0.6))
+		b.preparar(nombres[k], c, Color.from_hsv(randf(), 0.8, 1.0), fx)
+		var mc := _montaje_al_azar()
+		b.equipar(mc[0], mc[1])
+		b.control = IACarrera.new(b, carrera)
+		add_child(b)
+		bots.append(b)
+	if prueba_carrera:
+		jugador.control = IACarrera.new(jugador, carrera)
+	else:
+		jugador.control = control_j
+		control_j.set_process(true)
+		control_j.set_process_unhandled_input(true)
+		control_j.mirar_a(PI / 2)
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	carrera.preparar([jugador] + bots, fx)
+	Engine.time_scale = escala
+	aviso_jugador = false
+	estado = "carrera_cuenta"
+	t_estado = 0.0
+	hud_carrera.decir("MISIÓN 1", "La carrera del acueducto · pasan los %d primeros" % carrera.CLASIFICAN)
+
+
+func _quitar_bots() -> void:
+	for b in bots:
+		b.queue_free()
+	bots.clear()
+	if enemigo:
+		enemigo.visible = true
+		enemigo.process_mode = Node.PROCESS_MODE_INHERIT
+		enemigo.collision_layer = 2
+	if hud_carrera:
+		hud_carrera.visible = false
+	if carrera:
+		carrera.activa = false
+		carrera.mechas = []
+
+
+func _proceso_carrera() -> void:
+	match estado:
+		"carrera_cuenta":
+			var n := 3 - int(t_estado - 1.5)
+			if t_estado > 1.5 and n >= 1 and hud_carrera.mensaje.text != str(n):
+				hud_carrera.decir(str(n))
+			if t_estado >= 4.5:
+				carrera.salir()
+				hud_carrera.decir("¡YA!")
+				animo = 1.0
+				estado = "carrera"
+				t_estado = 0.0
+		"carrera":
+			if t_estado > 1.0 and hud_carrera.mensaje.text == "¡YA!":
+				hud_carrera.decir("")
+			if not aviso_jugador and jugador in carrera.llegados:
+				aviso_jugador = true
+				var p: int = carrera.llegados.find(jugador) + 1
+				hud_carrera.decir("¡CLASIFICADO!", "Has llegado %dº" % p)
+				animo = 1.0
+		"carrera_fin":
+			if Input.is_action_just_pressed("volver") and t_estado > 1.0:
+				_ir_hangar()
+
+
+func _fin_carrera(orden: Array) -> void:
+	estado = "carrera_fin"
+	t_estado = 0.0
+	var mio: int = orden.find(jugador) + 1
+	var premios: Array = []
+	if jugador in carrera.llegados and mio <= Progreso.PREMIO_PUESTO.size():
+		premios = datos.progreso.premiar(Progreso.PREMIO_PUESTO[mio - 1])
+	hud_carrera.resultados(orden, premios, mio)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if prueba_carrera:
+		for i in orden.size():
+			var m = orden[i]
+			print("%dº %s · %s · x=%d · %s" % [i + 1, m.nombre, "llega" if m in carrera.llegados else "no llega", int(m.global_position.x),
+				"%s/%s/%s" % [m.montaje.piernas, m.montaje.brazo_i, m.montaje.brazo_d]])
+		print("Carrera: %d llegados en %.1f s" % [carrera.llegados.size(), carrera.t])
+		print("PRUEBA: todo bien" if carrera.llegados.size() >= 1 else "PRUEBA: nadie llega a la meta")
+		get_tree().quit()
 
 
 # ---------------------------------------------------------------- rondas
@@ -295,12 +439,22 @@ func _fin_ronda(ganador, texto: String) -> void:
 
 func _process(d: float) -> void:
 	var real := d / maxf(Engine.time_scale, 0.001)
-	t_estado += real * (escala if prueba else 1.0)
+	t_estado += real * (escala if prueba or prueba_carrera else 1.0)
 
 	if Input.is_action_just_pressed("pantalla"):
 		var w := get_window()
 		w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_FULLSCREEN or w.mode == Window.MODE_EXCLUSIVE_FULLSCREEN else Window.MODE_FULLSCREEN
 	if estado == "hangar":
+		return
+	animo = move_toward(animo, 0.15, real * 0.25)
+	coliseo.mat_publico.set_shader_parameter("animo", animo)
+	if estado.begins_with("carrera"):
+		_proceso_carrera()
+		if prueba_carrera:
+			t_prueba += real
+			if t_prueba > 600.0:
+				print("PRUEBA: la carrera no ha terminado a tiempo")
+				get_tree().quit(1)
 		return
 	if Input.is_action_just_pressed("reiniciar") and not prueba and estado != "final":
 		_reiniciar_combate()

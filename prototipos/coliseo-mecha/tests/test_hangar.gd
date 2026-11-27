@@ -7,6 +7,7 @@ const Mecha = preload("res://scripts/mecha.gd")
 const Fx = preload("res://scripts/fx.gd")
 const Modulos = preload("res://scripts/modulos.gd")
 const Piezas = preload("res://scripts/piezas.gd")
+const Progreso = preload("res://scripts/progreso.gd")
 var fallos := 0
 
 
@@ -29,7 +30,7 @@ func tecla(t: Node, k: Key) -> void:
 
 func _probar() -> void:
 	var datos := {"montaje": Piezas.DE_SERIE.duplicate(), "construccion": Modulos.desde_lista(Modulos.DE_SERIE),
-		"chatarra": 0, "rival_n": 0, "rival": Modulos.RIVALES[0]}
+		"chatarra": 0, "rival_n": 0, "rival": Modulos.RIVALES[0], "progreso": Progreso.new(false)}
 	var fx := Fx.new()
 	root.add_child(fx)
 	var m := Mecha.new()
@@ -41,8 +42,8 @@ func _probar() -> void:
 	root.add_child(t)
 	t.preparar(datos, m, cam)
 	t.cambio.connect(func(): m.equipar(datos.montaje, datos.construccion))
-	var salir := [false]
-	t.a_la_arena.connect(func(): salir[0] = true)
+	var salir := [""]
+	t.a_la_arena.connect(func(modo): salir[0] = modo)
 	t.abrir()
 
 	ok(t.fila == 0 and t.modo == "lista", "empieza en la lista, en las piernas")
@@ -58,6 +59,12 @@ func _probar() -> void:
 	ok(t._hueco() == "brazo_i", "↓↓↓ llega al brazo izquierdo")
 	tecla(t, KEY_ENTER)
 	ok(t.modo == "elegir", "Intro entra a cambiar la pieza")
+	tecla(t, KEY_RIGHT)
+	ok(datos.montaje.brazo_i == "rotativo", "sin mejoras ganadas, → salta al cañón (lo único ganado)")
+	tecla(t, KEY_RIGHT)
+	ok(datos.montaje.brazo_i == "puno", "y vuelve al puño")
+	var ganadas: Array = datos.progreso.premiar(100)
+	ok(ganadas.size() > 10, "premiar desbloquea lo que falta")
 	tecla(t, KEY_RIGHT)
 	ok(datos.montaje.brazo_i == "martillo", "→ cambia el puño por el martillo")
 	ok(m.brazos.i.id == "martillo", "el mecha lleva el martillo")
@@ -82,8 +89,11 @@ func _probar() -> void:
 	ok(h.en_mano == null, "girado sí cabe arriba")
 	h.listo.emit()
 	ok(t.modo == "lista" and not h.visible, "volver al taller")
-	t._elegir_fila(Taller.FILAS.find("arena"))
+	t._elegir_fila(Taller.FILAS.find("partida"))
 	tecla(t, KEY_ENTER)
-	ok(salir[0], "a la arena")
+	ok(salir[0] == "partida", "jugar partida")
+	t._elegir_fila(Taller.FILAS.find("duelo"))
+	tecla(t, KEY_ENTER)
+	ok(salir[0] == "duelo", "duelo")
 	print("todo bien" if fallos == 0 else "%d fallos" % fallos)
 	quit(fallos)

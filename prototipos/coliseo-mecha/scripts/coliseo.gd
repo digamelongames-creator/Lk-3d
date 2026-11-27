@@ -7,6 +7,12 @@ const A := 40.0  # semieje mayor de la arena (x)
 const B := 30.0  # semieje menor (z)
 
 var mat_publico: ShaderMaterial
+var puerta: StaticBody3D  # tapa la puerta del este (por donde entra la carrera) en los duelos
+
+
+static func _en_puerta(s: Dictionary, ancho := 7.0) -> bool:
+	var p: Vector3 = s.pos
+	return p.x > 0.0 and absf(p.z) < ancho
 
 const SHADER_PUBLICO := """
 shader_type spatial;
@@ -40,6 +46,8 @@ func _ready() -> void:
 	var tr_banda: Array[Transform3D] = []
 	for i in n:
 		var s := _segmento(i, n, A + 1.2, B + 1.2)
+		if _en_puerta(s):
+			continue
 		tr_podio.append(_tr(s, Vector3(s.largo + 0.2, 6.0, 1.6), 3.0))
 		tr_banda.append(_tr(s, Vector3(s.largo + 0.25, 0.7, 1.7), 5.2))
 		var col := CollisionShape3D.new()
@@ -52,7 +60,15 @@ func _ready() -> void:
 	_multi(tr_banda, rojo)
 
 	# puertas en los extremos
-	for lado in [-1.0, 1.0]:
+	puerta = StaticBody3D.new()
+	var pc := CollisionShape3D.new()
+	var pb := BoxShape3D.new()
+	pb.size = Vector3(2.0, 80.0, 16.0)
+	pc.shape = pb
+	puerta.add_child(pc)
+	puerta.position = Vector3(A + 1.2, 40.0, 0)
+	add_child(puerta)
+	for lado in [-1.0]:
 		var p := MeshInstance3D.new()
 		var bm := BoxMesh.new()
 		bm.size = Vector3(0.4, 4.6, 6.0)
@@ -72,6 +88,8 @@ func _ready() -> void:
 		var alto := 6.5 + k * 2.6
 		for i in n:
 			var s := _segmento(i, n, A + off + 1.7, B + off + 1.7)
+			if _en_puerta(s, 7.5):
+				continue
 			tr_gradas.append(_tr(s, Vector3(s.largo + 0.3, alto, 3.4), alto * 0.5))
 			for j in 7:
 				if randf() < 0.15:
@@ -96,6 +114,8 @@ func _ready() -> void:
 	var tr_fondo: Array[Transform3D] = []
 	for i in nf:
 		var s := _segmento(i, nf, A + 23.0, B + 23.0)
+		if _en_puerta(s, 6.0):
+			continue
 		var roto: bool = s.ang > PI * 0.55 and s.ang < PI * 1.05
 		var pisos := 3
 		if roto:
@@ -109,6 +129,8 @@ func _ready() -> void:
 		if not roto:
 			tr_atico.append(_tr(s, Vector3(s.largo + 0.1, 5.0, 2.6), 29.5))
 		var s2 := _segmento(i, nf, A + 25.5, B + 25.5)
+		if _en_puerta(s2, 6.0):
+			continue
 		tr_fondo.append(_tr(s2, Vector3(s2.largo + 0.3, pisos * 9.0 - 0.5, 1.0), (pisos * 9.0 - 0.5) * 0.5))
 	_multi(tr_pilar, piedra)
 	_multi(tr_dintel, piedra)
@@ -119,6 +141,10 @@ func _ready() -> void:
 	for c in [[-15.0, -7.0, 7.0], [15.0, 7.0, 5.0], [-13.0, 12.0, 9.0], [13.0, -12.0, 4.0], [-27.0, 0.0, 6.0], [27.0, 0.0, 8.0]]:
 		_columna(Vector3(c[0], 0, c[1]), c[2], marmol)
 	_pedestal(marmol, piedra_os)
+
+
+func abrir_puerta(abierta: bool) -> void:
+	puerta.get_child(0).disabled = abierta
 
 
 func _mat(c: Color, rugoso := 0.85) -> StandardMaterial3D:

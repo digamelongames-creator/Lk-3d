@@ -5,13 +5,13 @@ extends CanvasLayer
 ## variantes; Intro o Esc vuelven. La mochila abre el editor de la cuadrícula 4×4.
 
 signal cambio
-signal a_la_arena
+signal a_la_arena(modo: String)  # "partida" (10 mechas, misiones) o "duelo" (escalera de gladiadores)
 
 const Piezas = preload("res://scripts/piezas.gd")
 const Modulos = preload("res://scripts/modulos.gd")
 const Hangar = preload("res://scripts/hangar.gd")
 
-const FILAS := ["piernas", "torso", "cabeza", "brazo_i", "brazo_d", "mochila", "arena"]
+const FILAS := ["piernas", "torso", "cabeza", "brazo_i", "brazo_d", "mochila", "partida", "duelo"]
 
 ## Cámara de cada vista, en coordenadas del mecha (mira hacia -Z): [dónde, a qué mira].
 const VISTAS := {
@@ -22,7 +22,8 @@ const VISTAS := {
 	"brazo_i": [Vector3(-6.4, 5.2, -3.6), Vector3(-2.3, 3.6, -1.2)],
 	"brazo_d": [Vector3(6.4, 5.2, -3.6), Vector3(2.3, 3.6, -1.2)],
 	"mochila": [Vector3(-1.5, 5.6, 7.5), Vector3(0, 4.7, 1.2)],
-	"arena": [Vector3(7.0, 7.2, 12.0), Vector3(0, 3.4, 0)],
+	"partida": [Vector3(7.0, 7.2, 12.0), Vector3(0, 3.4, 0)],
+	"duelo": [Vector3(7.0, 7.2, 12.0), Vector3(0, 3.4, 0)],
 }
 ## Puntos del mecha para elegir pieza con el ratón.
 const PUNTOS := {
@@ -115,8 +116,8 @@ func preparar(p_datos: Dictionary, p_mecha, p_camara: Camera3D) -> void:
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.custom_minimum_size.y = 58 if FILAS[i] != "arena" else 70
-		b.add_theme_font_size_override("font_size", 19 if FILAS[i] != "arena" else 30)
+		b.custom_minimum_size.y = 70 if FILAS[i] == "partida" else 54
+		b.add_theme_font_size_override("font_size", 28 if FILAS[i] == "partida" else 19)
 		b.mouse_entered.connect(func(): if modo == "lista": _elegir_fila(i))
 		b.pressed.connect(func():
 			_elegir_fila(i)
@@ -232,9 +233,9 @@ func _elegir_fila(i: int) -> void:
 
 func _entrar() -> void:
 	var h := _hueco()
-	if h == "arena":
+	if h == "partida" or h == "duelo":
 		if Piezas.problemas(datos.montaje, datos.construccion).is_empty():
-			a_la_arena.emit()
+			a_la_arena.emit(h)
 		return
 	modo = "mochila" if h == "mochila" else "elegir"
 	if modo == "mochila":
@@ -258,7 +259,12 @@ func _cambiar(paso: int) -> void:
 		return
 	var ids := cat.keys()
 	var i := ids.find(datos.montaje[h])
-	datos.montaje[h] = ids[(i + paso + ids.size()) % ids.size()]
+	# solo las piezas ganadas
+	for k in ids.size():
+		i = (i + paso + ids.size()) % ids.size()
+		if datos.progreso.pieza(h, ids[i]):
+			break
+	datos.montaje[h] = ids[i]
 	cambio.emit()
 	_refrescar()
 
@@ -345,9 +351,14 @@ func _refrescar() -> void:
 		var h: String = FILAS[i]
 		var b := botones[i]
 		var activa := i == fila
-		if h == "arena":
+		if h == "partida" or h == "duelo":
 			var pr := Piezas.problemas(datos.montaje, datos.construccion)
-			b.text = "  ¡A LA ARENA!" if pr.is_empty() else "  Arregla el peso o el reactor"
+			if not pr.is_empty():
+				b.text = "  Arregla el peso o el reactor"
+			elif h == "partida":
+				b.text = "  ¡JUGAR PARTIDA!\n  10 mechas · carrera del acueducto"
+			else:
+				b.text = "  Duelo en la arena\n  escalera de gladiadores"
 			b.disabled = not pr.is_empty()
 		elif h == "mochila":
 			b.text = "  MOCHILA\n  %d módulos en la cuadrícula 4×4" % datos.construccion.size()
@@ -360,7 +371,8 @@ func _refrescar() -> void:
 		b.add_theme_color_override("font_color", Color(1, 0.9, 0.5) if activa else Color.WHITE)
 		b.add_theme_color_override("font_hover_color", Color(1, 0.9, 0.5) if activa else Color.WHITE)
 
-	totales.text = Hangar.texto_totales(datos.montaje, datos.construccion)
+	var c: Vector2i = datos.progreso.cuantas()
+	totales.text = Hangar.texto_totales(datos.montaje, datos.construccion) + "\n[color=#ffd84d]Mejoras ganadas: %d de %d[/color]" % [c.x, c.y]
 	var r: Dictionary = datos.rival
 	var m: Dictionary = r.montaje
 	rival_txt.text = "\n[color=#ffd84d][b]Próximo rival (%d/%d)[/b][/color]\n[b]%s[/b]\n%s\n[color=#aaaaaa]%s · %s · %s\n%s y %s[/color]" % [
@@ -370,14 +382,15 @@ func _refrescar() -> void:
 	ayuda.text = "↑↓ elegir pieza · Intro cambiarla · también con el ratón sobre el mecha"
 
 	var h := _hueco()
-	mecha.resaltar(h if h != "arena" and modo != "mochila" else "")
+	mecha.resaltar(h if not (h in ["partida", "duelo"]) and modo != "mochila" else "")
 	if modo == "elegir":
 		var cat := Piezas.catalogo(h)
 		var ids := cat.keys()
 		var id: String = datos.montaje[h]
 		var f: Dictionary = cat[id]
 		nombre_pieza.text = f.nombre.to_upper()
-		cuenta_pieza.text = "%s · %d de %d   (← →)" % [Piezas.NOMBRE_HUECO[h], ids.find(id) + 1, ids.size()]
+		var ganadas := ids.filter(func(x): return datos.progreso.pieza(h, x)).size()
+		cuenta_pieza.text = "%s · %d de %d ganadas   (← →)" % [Piezas.NOMBRE_HUECO[h], ganadas, ids.size()]
 		texto_pieza.text = f.texto
 		_poner_numeros(h, f)
 

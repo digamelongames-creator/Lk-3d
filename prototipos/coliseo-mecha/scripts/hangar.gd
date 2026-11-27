@@ -19,6 +19,7 @@ var stats_txt: RichTextLabel
 var boton_volver: Button
 var boton_quitar: Button
 var rejilla: Control
+var botones_tienda := {}
 
 
 class Rejilla extends Control:
@@ -136,6 +137,7 @@ func preparar(p_datos: Dictionary) -> void:
 		var b := _boton("%s  ·  %d×%d" % [d.nombre, d.tam.x, d.tam.y])
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.pressed.connect(coger.bind(id))
+		botones_tienda[id] = b
 		b.mouse_entered.connect(func(): info.text = "%s\n%s\nPeso %d · Reactor %d" % [d.nombre, d.texto, d.peso, d.consumo])
 		tienda.add_child(b)
 	info = _label(17, Color(0.85, 0.85, 0.85))
@@ -220,6 +222,11 @@ func refrescar() -> void:
 	if stats_txt == null:
 		return
 	boton_quitar.disabled = en_mano == null
+	for id in botones_tienda:
+		var d: Dictionary = Modulos.CATALOGO[id]
+		var ganado: bool = datos.progreso.modulo(id) if datos.has("progreso") else true
+		botones_tienda[id].disabled = not ganado
+		botones_tienda[id].text = ("%s  ·  %d×%d" % [d.nombre, d.tam.x, d.tam.y]) if ganado else ("%s  (sin ganar)" % d.nombre)
 	stats_txt.text = texto_totales(datos.montaje, datos.construccion)
 	rejilla.queue_redraw()
 	cambio.emit()
